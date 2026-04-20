@@ -5,8 +5,39 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+def send_by_wxpusher(content):
+    """通过 WxPusher 推送到个人微信 (推荐方案)"""
+    app_token = os.getenv("WXPUSHER_APP_TOKEN")
+    uids = os.getenv("WXPUSHER_UID")
+    
+    if not app_token or not uids:
+        print("未配置 WXPUSHER_APP_TOKEN 或 WXPUSHER_UID，跳过推送。")
+        return False
+    
+    url = "https://wxpusher.zjiecode.com/api/send/message"
+    
+    # 构造请求数据 (支持 html 和 markdown)
+    data = {
+        "appToken": app_token,
+        "content": content,
+        "summary": "今日深度日报生成成功", # 微信消息列表显示的预览
+        "contentType": 3, # 1表示文字，2表示html(默认)，3表示markdown
+        "uids": [uids] # 这里是数组，可以发给多人
+    }
+    
+    try:
+        res = requests.post(url, json=data, timeout=10).json()
+        if res.get("code") == 1000: # WxPusher 成功码是 1000
+            return True
+        else:
+            print(f"WxPusher 推送失败: {res.get('msg')}")
+            return False
+    except Exception as e:
+        print(f"WxPusher 推送异常: {e}")
+        return False
+
 def get_access_token():
-    """获取企业微信应用 Access Token"""
+    """获取企业微信应用 Access Token (备用方案)"""
     corp_id = os.getenv("CORP_ID")
     corp_secret = os.getenv("CORP_SECRET")
     proxy_url = os.getenv("WECHAT_PROXY_URL", "https://qyapi.weixin.qq.com")
@@ -23,19 +54,18 @@ def get_access_token():
         return None
 
 def send_by_app(content):
-    """通过企业微信自建应用发送消息"""
+    """通过企业微信自建应用发送消息 (备用方案)"""
     token = get_access_token()
     agent_id = os.getenv("AGENT_ID")
     proxy_url = os.getenv("WECHAT_PROXY_URL", "https://qyapi.weixin.qq.com")
     
     if not token or not agent_id:
-        print("未配置企业微信应用参数 (CORP_ID, CORP_SECRET, AGENT_ID)，跳过推送。")
         return False
     
     url = f"{proxy_url}/cgi-bin/message/send?access_token={token}"
     data = {
         "touser": os.getenv("TO_USER", "@all"),
-        "msgtype": "markdown", # 改用 markdown 格式，体验更好
+        "msgtype": "markdown",
         "agentid": agent_id,
         "markdown": {
             "content": content
@@ -55,12 +85,19 @@ def send_by_app(content):
         return False
 
 def notify(content):
-    """统一推送入口 (仅保留应用推送)"""
-    print("正在通过企业微信自建应用推送...")
+    """统一推送入口"""
+    # 1. 优先尝试 WxPusher 方式 (无 IP 限制，推送到微信)
+    print("正在尝试通过 WxPusher 推送到个人微信...")
+    if send_by_wxpusher(content):
+        print("WxPusher 推送成功！")
+        return
+
+    # 2. 备选方案：企业微信应用方式 (受 IP 限制)
+    print("正在尝试通过企业微信自建应用推送...")
     if send_by_app(content):
         print("应用推送成功！")
     else:
-        print("推送未成功，请检查 .env 配置或 GitHub Secrets 中的 CORP_ID, CORP_SECRET, AGENT_ID。")
+        print("推送未成功，请检查配置。推荐使用 WXPUSHER_APP_TOKEN。")
 
 if __name__ == "__main__":
     notify("测试消息：今日深度日报推送测试。")
