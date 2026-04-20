@@ -9,10 +9,12 @@ def get_access_token():
     """获取企业微信应用 Access Token"""
     corp_id = os.getenv("CORP_ID")
     corp_secret = os.getenv("CORP_SECRET")
+    proxy_url = os.getenv("WECHAT_PROXY_URL", "https://qyapi.weixin.qq.com")
+    
     if not corp_id or not corp_secret:
         return None
     
-    url = f"https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid={corp_id}&corpsecret={corp_secret}"
+    url = f"{proxy_url}/cgi-bin/gettoken?corpid={corp_id}&corpsecret={corp_secret}"
     try:
         res = requests.get(url, timeout=10).json()
         return res.get("access_token")
@@ -24,17 +26,18 @@ def send_by_app(content):
     """通过企业微信自建应用发送消息"""
     token = get_access_token()
     agent_id = os.getenv("AGENT_ID")
+    proxy_url = os.getenv("WECHAT_PROXY_URL", "https://qyapi.weixin.qq.com")
     
     if not token or not agent_id:
         print("未配置企业微信应用参数 (CORP_ID, CORP_SECRET, AGENT_ID)，跳过推送。")
         return False
     
-    url = f"https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token={token}"
+    url = f"{proxy_url}/cgi-bin/message/send?access_token={token}"
     data = {
         "touser": os.getenv("TO_USER", "@all"),
-        "msgtype": "text",
+        "msgtype": "markdown", # 改用 markdown 格式，体验更好
         "agentid": agent_id,
-        "text": {
+        "markdown": {
             "content": content
         },
         "safe": 0
