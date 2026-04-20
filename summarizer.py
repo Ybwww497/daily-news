@@ -1,40 +1,43 @@
 import os
-import google.generativeai as genai
+from google import genai
 from dotenv import load_dotenv
 
 load_dotenv()
 
 def summarize_news(news_list):
-    """使用 Gemini 稳定版 SDK 对新闻进行总结"""
+    """使用 Gemini 最新版 SDK 对新闻进行总结"""
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         print("错误: 未找到 GEMINI_API_KEY 环境变.")
         return None
     
-    genai.configure(api_key=api_key)
+    # 使用 v1 版本以获得更好的模型兼容性
+    client = genai.Client(api_key=api_key, http_options={'api_version': 'v1'})
     
-    # 动态检测可用模型，解决 404 问题
+    # 动态获取可用模型名
     try:
-        available_models = [m.name for m in genai.list_models() if 'generateContent' in m.supported_generation_methods]
-        print(f"检测到可用模型: {available_models[:3]}...") # 打印前 3 个以确认
+        models = list(client.models.list())
+        # 寻找支持生成内容的模型
+        available_model_names = [m.name for m in models]
+        print(f"检测到可用模型: {available_model_names[:3]}...")
         
-        # 优先使用 flash，然后是 pro
-        model_name = None
-        for m in ['models/gemini-1.5-flash', 'models/gemini-1.5-pro', 'models/gemini-pro']:
-            if m in available_models:
-                model_name = m
+        # 优先顺序
+        target_model = None
+        for m in ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"]:
+            # SDK 返回的名字可能带 models/ 前缀也可能不带，做个兼容
+            if any(m in name for name in available_model_names):
+                target_model = m
                 break
         
-        if not model_name:
-            model_name = available_models[0] # 兜底，用第一个支持的模型
+        if not target_model:
+            target_model = "gemini-1.5-flash" # 兜底
             
-        print(f"正在使用模型: {model_name}")
-        model = genai.GenerativeModel(model_name)
+        print(f"正在使用模型: {target_model}")
         
     except Exception as e:
-        print(f"无法获取模型列表: {e}，尝试使用默认名...")
-        model = genai.GenerativeModel('gemini-1.5-flash')
-    
+        print(f"获取模型列表失败: {e}，尝试使用 gemini-1.5-flash")
+        target_model = "gemini-1.5-flash"
+
     # 构建 Prompt
     news_text = ""
     for idx, item in enumerate(news_list, 1):
@@ -56,7 +59,10 @@ def summarize_news(news_list):
     """
     
     try:
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(
+            model=target_model,
+            contents=prompt
+        )
         return response.text
     except Exception as e:
         print(f"Gemini 生成失败: {e}")

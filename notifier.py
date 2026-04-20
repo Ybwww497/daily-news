@@ -13,54 +13,51 @@ def get_access_token():
         return None
     
     url = f"https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid={corp_id}&corpsecret={corp_secret}"
-    res = requests.get(url).json()
-    return res.get("access_token")
+    try:
+        res = requests.get(url, timeout=10).json()
+        return res.get("access_token")
+    except Exception as e:
+        print(f"获取 Access Token 失败: {e}")
+        return None
 
 def send_by_app(content):
     """通过企业微信自建应用发送消息"""
     token = get_access_token()
-    if not token:
-        print("未配置应用参数，跳过应用推送。")
+    agent_id = os.getenv("AGENT_ID")
+    
+    if not token or not agent_id:
+        print("未配置企业微信应用参数 (CORP_ID, CORP_SECRET, AGENT_ID)，跳过推送。")
         return False
     
     url = f"https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token={token}"
     data = {
         "touser": os.getenv("TO_USER", "@all"),
         "msgtype": "text",
-        "agentid": os.getenv("AGENT_ID"),
+        "agentid": agent_id,
         "text": {
             "content": content
         },
         "safe": 0
     }
-    res = requests.post(url, json=data).json()
-    return res.get("errcode") == 0
-
-def send_by_webhook(content):
-    """通过企业微信机器人 Webhook 发送消息"""
-    webhook_url = os.getenv("WECHAT_WEBHOOK_URL")
-    if not webhook_url:
-        print("未配置 Webhook 地址，跳过 Webhook 推送。")
-        return False
     
-    data = {
-        "msgtype": "text",
-        "text": {
-            "content": content
-        }
-    }
-    res = requests.post(webhook_url, json=data).json()
-    return res.get("errcode") == 0
+    try:
+        res = requests.post(url, json=data, timeout=10).json()
+        if res.get("errcode") == 0:
+            return True
+        else:
+            print(f"应用推送失败: {res.get('errmsg')}")
+            return False
+    except Exception as e:
+        print(f"应用推送异常: {e}")
+        return False
 
 def notify(content):
-    """统一推送入口"""
-    print("正在尝试通过企业微信推送...")
+    """统一推送入口 (仅保留应用推送)"""
+    print("正在通过企业微信自建应用推送...")
     if send_by_app(content):
         print("应用推送成功！")
-    elif send_by_webhook(content):
-        print("Webhook 推送成功！")
     else:
-        print("推送失败，请检查 .env 配置。")
+        print("推送未成功，请检查 .env 配置或 GitHub Secrets 中的 CORP_ID, CORP_SECRET, AGENT_ID。")
 
 if __name__ == "__main__":
-    notify("测试消息：今日深度日报已生成。")
+    notify("测试消息：今日深度日报推送测试。")
