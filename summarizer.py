@@ -6,23 +6,22 @@ from dotenv import load_dotenv
 load_dotenv()
 
 def summarize_news(news_list):
-    """使用 Gemini 最新版 SDK，优先尝试 Lite 模型和 1.5-Flash"""
+    """使用 Gemini 最新版 SDK，针对 2.5 测试版模型优化"""
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         print("错误: 未找到 GEMINI_API_KEY 环境变.")
         return None
     
-    # 不强制指定 v1，让 SDK 自动适配
     client = genai.Client(api_key=api_key)
     
-    # 重新定义尝试顺序，加入 Lite 模型
-    # 从您的日志看，您的账户对 2.0-lite 和 2.0-flash-001 可能更有权限
+    # 根据您日志中显示的可用列表，重新定义尝试顺序
+    # 既然 2.0 全部报 limit:0，我们尝试最前面出现的 2.5 系列
     attempt_models = [
+        "gemini-2.5-flash", 
+        "gemini-2.5-pro",
         "gemini-2.0-flash-lite-001",
-        "gemini-2.0-flash-001",
-        "gemini-1.5-flash",
-        "gemini-2.0-flash",
-        "gemini-1.5-pro"
+        "gemini-1.5-flash", # 强制尝试，不带 models/ 前缀
+        "models/gemini-1.5-flash" # 带上前缀再试一次
     ]
     
     # 构建 Prompt
@@ -56,17 +55,15 @@ def summarize_news(news_list):
                 return response.text
         except Exception as e:
             error_msg = str(e)
-            if "429" in error_msg or "RESOURCE_EXHAUSTED" in error_msg:
-                print(f"模型 {model_name} 配额不足，尝试下一个...")
-                continue
-            elif "404" in error_msg or "not found" in error_msg.lower():
-                print(f"模型 {model_name} 不存在，尝试下一个...")
-                continue
+            if "429" in error_msg:
+                print(f"模型 {model_name} 配额不足 (429)，尝试下一个...")
+            elif "404" in error_msg:
+                print(f"模型 {model_name} 未找到 (404)，尝试下一个...")
             else:
-                print(f"调用 {model_name} 时出现意外错误: {error_msg[:100]}")
-                continue
+                print(f"模型 {model_name} 报错: {error_msg[:100]}")
+            continue
     
-    print("抱歉，所有尝试过的 Gemini 模型目前都不可用。")
+    print("所有模型均不可用。提示：如果 2.0 和 2.5 都报 429，说明您的 Key 暂时没有免费配额。")
     return None
 
 if __name__ == "__main__":
