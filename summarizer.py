@@ -6,38 +6,25 @@ from dotenv import load_dotenv
 load_dotenv()
 
 def summarize_news(news_list):
-    """使用 Gemini 最新版 SDK 对新闻进行总结 (带配额自动回退机制)"""
+    """使用 Gemini 最新版 SDK，优先尝试 Lite 模型和 1.5-Flash"""
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         print("错误: 未找到 GEMINI_API_KEY 环境变.")
         return None
     
-    client = genai.Client(api_key=api_key, http_options={'api_version': 'v1'})
+    # 不强制指定 v1，让 SDK 自动适配
+    client = genai.Client(api_key=api_key)
     
-    # 获取可用模型列表
-    try:
-        models = list(client.models.list())
-        available_model_names = [m.name for m in models]
-        print(f"检测到可用模型: {available_model_names[:5]}...")
-    except Exception as e:
-        print(f"获取模型列表失败: {e}")
-        available_model_names = []
-
-    # 定义尝试顺序：1.5-flash 最稳，配额最多；2.0 次之；1.5-pro 兜底
-    # 注意：SDK 返回的名字可能包含 'models/' 前缀
-    attempt_models = ["gemini-1.5-flash", "gemini-2.0-flash", "gemini-1.5-pro"]
+    # 重新定义尝试顺序，加入 Lite 模型
+    # 从您的日志看，您的账户对 2.0-lite 和 2.0-flash-001 可能更有权限
+    attempt_models = [
+        "gemini-2.0-flash-lite-001",
+        "gemini-2.0-flash-001",
+        "gemini-1.5-flash",
+        "gemini-2.0-flash",
+        "gemini-1.5-pro"
+    ]
     
-    # 实际要尝试的列表
-    to_try = []
-    for m in attempt_models:
-        for full_name in available_model_names:
-            if m in full_name:
-                to_try.append(full_name)
-                break
-    
-    if not to_try:
-        to_try = ["gemini-1.5-flash"] # 最后的强制兜底
-
     # 构建 Prompt
     news_text = ""
     for idx, item in enumerate(news_list, 1):
@@ -58,26 +45,28 @@ def summarize_news(news_list):
     {news_text}
     """
 
-    for model_path in to_try:
+    for model_name in attempt_models:
         try:
-            print(f"正在尝试使用模型: {model_path}...")
+            print(f"正在尝试使用模型: {model_name}...")
             response = client.models.generate_content(
-                model=model_path,
+                model=model_name,
                 contents=prompt
             )
-            if response.text:
+            if response and response.text:
                 return response.text
         except Exception as e:
             error_msg = str(e)
             if "429" in error_msg or "RESOURCE_EXHAUSTED" in error_msg:
-                print(f"模型 {model_path} 配额用尽 (429)，尝试下一个备用模型...")
-                time.sleep(2) # 稍微停顿一下
+                print(f"模型 {model_name} 配额不足，尝试下一个...")
+                continue
+            elif "404" in error_msg or "not found" in error_msg.lower():
+                print(f"模型 {model_name} 不存在，尝试下一个...")
                 continue
             else:
-                print(f"模型 {model_path} 调用出错: {e}")
+                print(f"调用 {model_name} 时出现意外错误: {error_msg[:100]}")
                 continue
     
-    print("所有可用模型均无法生成内容（可能是 API Key 全局配额已耗尽）。")
+    print("抱歉，所有尝试过的 Gemini 模型目前都不可用。")
     return None
 
 if __name__ == "__main__":
