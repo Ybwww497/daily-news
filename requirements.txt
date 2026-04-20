@@ -1,5 +1,5 @@
 requests
 playwright
 python-dotenv
-google-genai
+google-generativeai
 pyyaml

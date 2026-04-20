@@ -1,18 +1,39 @@
 import os
-from google import genai
+import google.generativeai as genai
 from dotenv import load_dotenv
 
 load_dotenv()
 
 def summarize_news(news_list):
-    """使用 Gemini 对新闻进行深度总结 (强制使用 v1 版本)"""
+    """使用 Gemini 稳定版 SDK 对新闻进行总结"""
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         print("错误: 未找到 GEMINI_API_KEY 环境变.")
         return None
     
-    # 强制指定 v1 版本，避免 v1beta 带来的模型找不到问题
-    client = genai.Client(api_key=api_key, http_options={'api_version': 'v1'})
+    genai.configure(api_key=api_key)
+    
+    # 动态检测可用模型，解决 404 问题
+    try:
+        available_models = [m.name for m in genai.list_models() if 'generateContent' in m.supported_generation_methods]
+        print(f"检测到可用模型: {available_models[:3]}...") # 打印前 3 个以确认
+        
+        # 优先使用 flash，然后是 pro
+        model_name = None
+        for m in ['models/gemini-1.5-flash', 'models/gemini-1.5-pro', 'models/gemini-pro']:
+            if m in available_models:
+                model_name = m
+                break
+        
+        if not model_name:
+            model_name = available_models[0] # 兜底，用第一个支持的模型
+            
+        print(f"正在使用模型: {model_name}")
+        model = genai.GenerativeModel(model_name)
+        
+    except Exception as e:
+        print(f"无法获取模型列表: {e}，尝试使用默认名...")
+        model = genai.GenerativeModel('gemini-1.5-flash')
     
     # 构建 Prompt
     news_text = ""
@@ -35,31 +56,12 @@ def summarize_news(news_list):
     """
     
     try:
-        # 使用更具体的模型全名
-        response = client.models.generate_content(
-            model="gemini-1.5-flash",
-            contents=prompt
-        )
+        response = model.generate_content(prompt)
         return response.text
     except Exception as e:
         print(f"Gemini 生成失败: {e}")
-        # 如果 v1 还是 404，尝试使用另一个常用模型名作为后备
-        try:
-            print("尝试备用模型名...")
-            response = client.models.generate_content(
-                model="gemini-1.5-pro",
-                contents=prompt
-            )
-            return response.text
-        except:
-            return None
+        return None
 
 if __name__ == "__main__":
-    # 测试数据
-    test_news = [
-        {"source": "微博", "title": "某大厂宣布全员涨薪", "url": ""},
-        {"source": "知乎", "title": "如何评价某电影首日票房破亿？", "url": ""}
-    ]
-    result = summarize_news(test_news)
-    if result:
-        print(result)
+    test_news = [{"source": "微博", "title": "测试新闻", "url": ""}]
+    print(summarize_news(test_news))
