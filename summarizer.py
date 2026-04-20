@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 def summarize_news(news_list):
-    """使用 Gemini 最新版 SDK，针对 2.5 测试版模型优化"""
+    """使用 Gemini 最新版 SDK，针对 3.0 预览版模型进行优化"""
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         print("错误: 未找到 GEMINI_API_KEY 环境变.")
@@ -14,14 +14,13 @@ def summarize_news(news_list):
     
     client = genai.Client(api_key=api_key)
     
-    # 根据您日志中显示的可用列表，重新定义尝试顺序
-    # 既然 2.0 全部报 limit:0，我们尝试最前面出现的 2.5 系列
+    # 按照您的要求，优先尝试 gemini-3-flash-preview
     attempt_models = [
+        "gemini-3-flash-preview",
         "gemini-2.5-flash", 
         "gemini-2.5-pro",
         "gemini-2.0-flash-lite-001",
-        "gemini-1.5-flash", # 强制尝试，不带 models/ 前缀
-        "models/gemini-1.5-flash" # 带上前缀再试一次
+        "gemini-1.5-flash"
     ]
     
     # 构建 Prompt
@@ -47,12 +46,21 @@ def summarize_news(news_list):
     for model_name in attempt_models:
         try:
             print(f"正在尝试使用模型: {model_name}...")
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt
-            )
-            if response and response.text:
-                return response.text
+            # 针对 503 (繁忙) 或短暂 429 进行一次快速重试
+            for retry in range(2):
+                try:
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=prompt
+                    )
+                    if response and response.text:
+                        return response.text
+                except Exception as e:
+                    if "503" in str(e) and retry == 0:
+                        print(f"模型 {model_name} 繁忙，5秒后重试...")
+                        time.sleep(5)
+                        continue
+                    raise e # 抛出给外层处理
         except Exception as e:
             error_msg = str(e)
             if "429" in error_msg:
@@ -63,7 +71,7 @@ def summarize_news(news_list):
                 print(f"模型 {model_name} 报错: {error_msg[:100]}")
             continue
     
-    print("所有模型均不可用。提示：如果 2.0 和 2.5 都报 429，说明您的 Key 暂时没有免费配额。")
+    print("所有模型均不可用。提示：如果 3.0 和 2.x 都报 429/404，请确认您的 API Key 是否有效。")
     return None
 
 if __name__ == "__main__":
