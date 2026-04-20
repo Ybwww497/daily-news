@@ -9,32 +9,48 @@ def send_by_wxpusher(content):
     """通过 WxPusher 推送到个人微信 (推荐方案)"""
     app_token = os.getenv("WXPUSHER_APP_TOKEN")
     uids = os.getenv("WXPUSHER_UID")
-    
+
     if not app_token or not uids:
         print("未配置 WXPUSHER_APP_TOKEN 或 WXPUSHER_UID，跳过推送。")
         return False
-    
+
+    # 去除可能存在的空格或换行符
+    app_token = app_token.strip()
+    uids = [uid.strip() for uid in uids.split(",") if uid.strip()]
+
     url = "https://wxpusher.zjiecode.com/api/send/message"
-    
-    # 构造请求数据 (支持 html 和 markdown)
+
+    # 构造请求数据
     data = {
         "appToken": app_token,
         "content": content,
-        "summary": "今日深度日报生成成功", # 微信消息列表显示的预览
-        "contentType": 3, # 1表示文字，2表示html(默认)，3表示markdown
-        "uids": [uids] # 这里是数组，可以发给多人
+        "summary": "今日深度日报生成成功",
+        "contentType": 3, # 3表示markdown
+        "uids": uids
     }
-    
+
     try:
-        res = requests.post(url, json=data, timeout=10).json()
-        if res.get("code") == 1000: # WxPusher 成功码是 1000
+        response = requests.post(url, json=data, timeout=10)
+        res_json = response.json()
+
+        if res_json.get("code") == 1000:
+            # 打印详细的发送状态
+            send_results = res_json.get("data", [])
+            for result in send_results:
+                status = result.get("status")
+                target = result.get("uid")
+                if status == "成功":
+                    print(f"WxPusher 推送成功：目标 {target}")
+                else:
+                    print(f"WxPusher 推送失败：目标 {target}，状态：{status}")
             return True
         else:
-            print(f"WxPusher 推送失败: {res.get('msg')}")
+            print(f"WxPusher 接口报错: {res_json.get('msg')}")
             return False
     except Exception as e:
         print(f"WxPusher 推送异常: {e}")
         return False
+
 
 def get_access_token():
     """获取企业微信应用 Access Token (备用方案)"""
