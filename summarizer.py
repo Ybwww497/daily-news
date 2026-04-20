@@ -1,12 +1,17 @@
 import os
-import google.generativeai as genai
+from google import genai
 from dotenv import load_dotenv
 
 load_dotenv()
 
 def summarize_news(news_list):
     """使用 Gemini 对新闻进行深度总结"""
-    genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        print("错误: 未找到 GEMINI_API_KEY 环境变.")
+        return None
+    
+    client = genai.Client(api_key=api_key)
     
     # 构建 Prompt
     news_text = ""
@@ -28,10 +33,15 @@ def summarize_news(news_list):
     {news_text}
     """
     
-    model = genai.GenerativeModel('gemini-1.5-flash')
-    response = model.generate_content(prompt)
-    
-    return response.text
+    try:
+        response = client.models.generate_content(
+            model="gemini-1.5-flash",
+            contents=prompt
+        )
+        return response.text
+    except Exception as e:
+        print(f"Gemini 生成失败: {e}")
+        return None
 
 if __name__ == "__main__":
     # 测试数据
@@ -39,4 +49,6 @@ if __name__ == "__main__":
         {"source": "微博", "title": "某大厂宣布全员涨薪", "url": ""},
         {"source": "知乎", "title": "如何评价某电影首日票房破亿？", "url": ""}
     ]
-    print(summarize_news(test_news))
+    result = summarize_news(test_news)
+    if result:
+        print(result)
