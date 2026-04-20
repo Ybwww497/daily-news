@@ -5,13 +5,14 @@ from dotenv import load_dotenv
 load_dotenv()
 
 def summarize_news(news_list):
-    """使用 Gemini 对新闻进行深度总结"""
+    """使用 Gemini 对新闻进行深度总结 (强制使用 v1 版本)"""
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         print("错误: 未找到 GEMINI_API_KEY 环境变.")
         return None
     
-    client = genai.Client(api_key=api_key)
+    # 强制指定 v1 版本，避免 v1beta 带来的模型找不到问题
+    client = genai.Client(api_key=api_key, http_options={'api_version': 'v1'})
     
     # 构建 Prompt
     news_text = ""
@@ -34,6 +35,7 @@ def summarize_news(news_list):
     """
     
     try:
+        # 使用更具体的模型全名
         response = client.models.generate_content(
             model="gemini-1.5-flash",
             contents=prompt
@@ -41,7 +43,16 @@ def summarize_news(news_list):
         return response.text
     except Exception as e:
         print(f"Gemini 生成失败: {e}")
-        return None
+        # 如果 v1 还是 404，尝试使用另一个常用模型名作为后备
+        try:
+            print("尝试备用模型名...")
+            response = client.models.generate_content(
+                model="gemini-1.5-pro",
+                contents=prompt
+            )
+            return response.text
+        except:
+            return None
 
 if __name__ == "__main__":
     # 测试数据
