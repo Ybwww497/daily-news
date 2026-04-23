@@ -2,8 +2,8 @@ name: Daily News Push
 
 on:
   schedule:
-    # 每天早 8 点和晚 5 点运行 (UTC 时间)
-    - cron: '0 0,9 * * *'
+    # 每天早 7 点和晚 5 点运行 (UTC 时间)
+    - cron: '0 23,9 * * *'
   workflow_dispatch: # 支持手动触发测试
 
 jobs:
